@@ -15,8 +15,8 @@ body {
     margin: 0;
     overflow: hidden;
     background: #000;
-    font-family: Arial, sans-serif;
     color: white;
+    font-family: Arial, sans-serif;
 }
 
 canvas {
@@ -34,15 +34,14 @@ canvas {
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
-    transition: opacity .3s;
 }
 
 button, .file-label {
-    border: 1px solid #555;
-    background: rgba(20,20,20,.9);
+    background: rgba(25,25,25,.9);
     color: white;
-    padding: 10px 13px;
+    border: 1px solid #666;
     border-radius: 7px;
+    padding: 10px 13px;
     font-size: 13px;
     cursor: pointer;
 }
@@ -56,18 +55,18 @@ input[type="file"] {
 }
 
 #videoControls {
+    display: none;
     position: absolute;
     z-index: 10;
     bottom: 20px;
     left: 50%;
     transform: translateX(-50%);
-    width: min(90%, 600px);
-    display: none;
+    width: min(92%, 650px);
     align-items: center;
     gap: 10px;
-    background: rgba(0,0,0,.75);
-    padding: 12px;
+    background: rgba(0,0,0,.8);
     border-radius: 10px;
+    padding: 12px;
 }
 
 #progress {
@@ -84,12 +83,12 @@ input[type="file"] {
 #message {
     position: absolute;
     z-index: 5;
-    bottom: 75px;
+    bottom: 80px;
     left: 50%;
     transform: translateX(-50%);
-    background: rgba(0,0,0,.7);
-    padding: 8px 14px;
+    padding: 9px 14px;
     border-radius: 7px;
+    background: rgba(0,0,0,.7);
     font-size: 12px;
     text-align: center;
     pointer-events: none;
@@ -97,14 +96,6 @@ input[type="file"] {
 
 #exitVR {
     display: none;
-}
-
-body.vr #controls {
-    opacity: .35;
-}
-
-body.vr #videoControls {
-    opacity: .35;
 }
 
 @media(max-width:600px) {
@@ -130,28 +121,20 @@ body.vr #videoControls {
 
 <body>
 
-<!-- CONTROLES PRINCIPALES -->
+<!-- CONTROLES -->
 <div id="controls">
 
     <label class="file-label" for="imageInput">
         Cargar imagen
     </label>
 
-    <input
-        type="file"
-        id="imageInput"
-        accept="image/*"
-    >
+    <input type="file" id="imageInput" accept="image/*">
 
     <label class="file-label" for="videoInput">
         Cargar video
     </label>
 
-    <input
-        type="file"
-        id="videoInput"
-        accept="video/*"
-    >
+    <input type="file" id="videoInput" accept="video/*">
 
     <button id="gyroBtn">
         Activar giroscopio
@@ -171,7 +154,7 @@ body.vr #videoControls {
 
 </div>
 
-<!-- CONTROLES DE VIDEO -->
+<!-- CONTROLES DEL VIDEO -->
 <div id="videoControls">
 
     <button id="playBtn">▶</button>
@@ -194,14 +177,12 @@ body.vr #videoControls {
     Carga una imagen o un video para comenzar.
 </div>
 
-<!-- VIDEO OCULTO -->
 <video
     id="video360"
     playsinline
     webkit-playsinline
     loop
     preload="metadata"
-    crossorigin="anonymous"
     style="display:none"
 ></video>
 
@@ -218,14 +199,16 @@ body.vr #videoControls {
 
 import * as THREE from "three";
 
-/* ==========================================
-   CONFIGURACIÓN GENERAL
-========================================== */
+/* =========================================
+   ESCENA
+========================================= */
 
 const scene = new THREE.Scene();
 
+scene.background = new THREE.Color(0x000000);
+
 const camera = new THREE.PerspectiveCamera(
-    90,
+    75,
     window.innerWidth / window.innerHeight,
     0.1,
     1500
@@ -252,9 +235,9 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.appendChild(renderer.domElement);
 
 
-/* ==========================================
-   VARIABLES
-========================================== */
+/* =========================================
+   ELEMENTOS HTML
+========================================= */
 
 const video = document.getElementById("video360");
 
@@ -262,12 +245,18 @@ const imageInput = document.getElementById("imageInput");
 const videoInput = document.getElementById("videoInput");
 
 const videoControls = document.getElementById("videoControls");
+
 const playBtn = document.getElementById("playBtn");
 const restartBtn = document.getElementById("restartBtn");
 const progress = document.getElementById("progress");
 const timeDisplay = document.getElementById("time");
 
 const message = document.getElementById("message");
+
+
+/* =========================================
+   VARIABLES
+========================================= */
 
 let panorama = null;
 let material = null;
@@ -289,15 +278,14 @@ let pointerY = 0;
 let lon = 0;
 let lat = 0;
 
-let initialLon = 0;
-let initialLat = 0;
-
 let orientationScreen = 0;
 
+let cargaActual = 0;
 
-/* ==========================================
-   CÁMARAS PARA MODO VR
-========================================== */
+
+/* =========================================
+   CÁMARAS VR
+========================================= */
 
 const cameraLeft = new THREE.PerspectiveCamera(
     90, 1, 0.1, 1500
@@ -310,29 +298,141 @@ const cameraRight = new THREE.PerspectiveCamera(
 const eyeSeparation = 0.032;
 
 
-/* ==========================================
+/* =========================================
    GEOMETRÍA SEMIESFÉRICA
-========================================== */
+========================================= */
 
-// La geometría cubre 180 grados horizontalmente.
-// La cámara se encuentra en el interior.
+// Superficie frontal de 180 grados horizontales
+// y 90 grados verticales hacia arriba.
 
 const geometry = new THREE.SphereGeometry(
     500,
     100,
     80,
-    -Math.PI,
+    -Math.PI / 2,
     Math.PI,
     0,
-    Math.PI
+    Math.PI / 2
 );
 
 
-/* ==========================================
-   CREAR PANORAMA
-========================================== */
+/* =========================================
+   AJUSTE DE PROPORCIONES
+========================================= */
 
-function crearPanorama(texture) {
+// El espacio UV de esta geometría tiene proporción 2:1.
+// El video 16:9 se adapta completamente dentro de ese espacio.
+
+function calcularAjuste(ancho, alto) {
+
+    const aspectoVideo = ancho / alto;
+
+    const aspectoSuperficie = 2;
+
+    let escalaX = 1;
+    let escalaY = 1;
+
+    if (aspectoVideo > aspectoSuperficie) {
+
+        escalaX = aspectoSuperficie / aspectoVideo;
+
+    } else {
+
+        escalaY = aspectoVideo / aspectoSuperficie;
+
+    }
+
+    return new THREE.Vector2(
+        escalaX,
+        escalaY
+    );
+}
+
+
+/* =========================================
+   MATERIAL CON AJUSTE AUTOMÁTICO
+========================================= */
+
+function crearMaterial(texture, ancho, alto) {
+
+    const ajuste = calcularAjuste(ancho, alto);
+
+    return new THREE.ShaderMaterial({
+
+        uniforms: {
+
+            mapa: {
+                value: texture
+            },
+
+            ajuste: {
+                value: ajuste
+            }
+
+        },
+
+        vertexShader: `
+            varying vec2 vUv;
+
+            void main() {
+
+                vUv = uv;
+
+                gl_Position =
+                    projectionMatrix *
+                    modelViewMatrix *
+                    vec4(position, 1.0);
+
+            }
+        `,
+
+        fragmentShader: `
+
+            uniform sampler2D mapa;
+            uniform vec2 ajuste;
+
+            varying vec2 vUv;
+
+            void main() {
+
+                vec2 uv = (vUv - 0.5) / ajuste + 0.5;
+
+                // Franjas negras para no recortar el video.
+
+                if (
+                    uv.x < 0.0 ||
+                    uv.x > 1.0 ||
+                    uv.y < 0.0 ||
+                    uv.y > 1.0
+                ) {
+
+                    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
+
+                } else {
+
+                    gl_FragColor = texture2D(mapa, uv);
+
+                }
+
+                #include <tonemapping_fragment>
+                #include <colorspace_fragment>
+
+            }
+
+        `,
+
+        side: THREE.BackSide
+
+    });
+
+}
+
+
+/* =========================================
+   CREAR PANORAMA
+========================================= */
+
+function crearPanorama(texture, ancho, alto) {
 
     limpiarPanorama();
 
@@ -340,10 +440,11 @@ function crearPanorama(texture) {
 
     textureActual = texture;
 
-    material = new THREE.MeshBasicMaterial({
-        map: texture,
-        side: THREE.BackSide
-    });
+    material = crearMaterial(
+        texture,
+        ancho,
+        alto
+    );
 
     panorama = new THREE.Mesh(
         geometry,
@@ -355,38 +456,51 @@ function crearPanorama(texture) {
     lon = 0;
     lat = 0;
 
+    camera.quaternion.identity();
+
     mostrarMensaje(
-        "Contenido cargado correctamente."
+        "Contenido cargado conservando sus proporciones."
     );
+
 }
 
 
-/* ==========================================
+/* =========================================
    LIMPIAR PANORAMA
-========================================== */
+========================================= */
 
 function limpiarPanorama() {
 
     if (panorama) {
+
         scene.remove(panorama);
+
         panorama = null;
+
     }
 
     if (material) {
+
         material.dispose();
+
         material = null;
+
     }
 
     if (textureActual) {
+
         textureActual.dispose();
+
         textureActual = null;
+
     }
+
 }
 
 
-/* ==========================================
+/* =========================================
    MENSAJES
-========================================== */
+========================================= */
 
 function mostrarMensaje(texto) {
 
@@ -397,32 +511,42 @@ function mostrarMensaje(texto) {
     clearTimeout(message.timer);
 
     message.timer = setTimeout(() => {
+
         message.style.display = "none";
+
     }, 3500);
+
 }
 
 
-/* ==========================================
-   LIBERAR URLS
-========================================== */
+/* =========================================
+   LIBERAR ARCHIVOS
+========================================= */
 
 function liberarURL() {
 
     if (videoURL) {
+
         URL.revokeObjectURL(videoURL);
+
         videoURL = null;
+
     }
 
     if (imageURL) {
+
         URL.revokeObjectURL(imageURL);
+
         imageURL = null;
+
     }
+
 }
 
 
-/* ==========================================
+/* =========================================
    DETENER VIDEO
-========================================== */
+========================================= */
 
 function detenerVideo() {
 
@@ -435,12 +559,13 @@ function detenerVideo() {
     videoControls.style.display = "none";
 
     playBtn.textContent = "▶";
+
 }
 
 
-/* ==========================================
+/* =========================================
    CARGAR IMAGEN
-========================================== */
+========================================= */
 
 imageInput.addEventListener("change", event => {
 
@@ -448,53 +573,81 @@ imageInput.addEventListener("change", event => {
 
     if (!file) return;
 
+    const ticket = ++cargaActual;
+
     detenerVideo();
 
     liberarURL();
 
+    limpiarPanorama();
+
     contenidoActual = "imagen";
 
-    const url = URL.createObjectURL(file);
-
-    imageURL = url;
+    imageURL = URL.createObjectURL(file);
 
     const loader = new THREE.TextureLoader();
 
     loader.load(
-        url,
+
+        imageURL,
 
         texture => {
-            crearPanorama(texture);
+
+            if (ticket !== cargaActual) {
+
+                texture.dispose();
+
+                return;
+
+            }
+
+            const ancho = texture.image.width;
+            const alto = texture.image.height;
+
+            crearPanorama(
+                texture,
+                ancho,
+                alto
+            );
 
             mostrarMensaje(
-                "Imagen proyectada sobre la media esfera."
+                "Imagen cargada correctamente."
             );
+
         },
 
         undefined,
 
         error => {
+
+            if (ticket !== cargaActual) return;
+
             console.error(error);
 
             mostrarMensaje(
                 "No se pudo cargar la imagen."
             );
+
         }
+
     );
 
     imageInput.value = "";
+
 });
 
 
-/* ==========================================
+/* =========================================
    CARGAR VIDEO
-========================================== */
+========================================= */
 
 videoInput.addEventListener("change", event => {
 
     const file = event.target.files[0];
 
     if (!file) return;
+
+    const ticket = ++cargaActual;
 
     detenerVideo();
 
@@ -512,29 +665,23 @@ videoInput.addEventListener("change", event => {
 
     video.onloadedmetadata = () => {
 
-        const ratio =
-            video.videoWidth / video.videoHeight;
+        if (ticket !== cargaActual) return;
+
+        const ancho = video.videoWidth;
+        const alto = video.videoHeight;
 
         console.log(
-            "Resolución:",
-            video.videoWidth,
+            "Resolución del video:",
+            ancho,
             "x",
-            video.videoHeight
+            alto
         );
 
-        if (Math.abs(ratio - (16 / 9)) < 0.15) {
+        const aspecto = ancho / alto;
 
-            mostrarMensaje(
-                "Video convencional detectado. Se proyectará en 180°."
-            );
-
-        } else {
-
-            mostrarMensaje(
-                "Video cargado. Se ajustará a la superficie semiesférica."
-            );
-
-        }
+        mostrarMensaje(
+            `Video ${ancho} × ${alto} (${aspecto.toFixed(2)}:1). Se mostrará completo.`
+        );
 
         const texture = new THREE.VideoTexture(video);
 
@@ -543,23 +690,35 @@ videoInput.addEventListener("change", event => {
         texture.minFilter = THREE.LinearFilter;
         texture.magFilter = THREE.LinearFilter;
 
-        crearPanorama(texture);
+        texture.generateMipmaps = false;
+
+        crearPanorama(
+            texture,
+            ancho,
+            alto
+        );
 
         videoControls.style.display = "flex";
 
         video.play()
             .then(() => {
+
                 playBtn.textContent = "❚❚";
+
             })
             .catch(() => {
+
                 mostrarMensaje(
                     "Pulsa reproducir para iniciar el video."
                 );
+
             });
 
     };
 
     video.onerror = () => {
+
+        if (ticket !== cargaActual) return;
 
         mostrarMensaje(
             "No se pudo reproducir este video."
@@ -568,12 +727,13 @@ videoInput.addEventListener("change", event => {
     };
 
     videoInput.value = "";
+
 });
 
 
-/* ==========================================
+/* =========================================
    REPRODUCIR / PAUSAR
-========================================== */
+========================================= */
 
 playBtn.addEventListener("click", () => {
 
@@ -596,9 +756,9 @@ playBtn.addEventListener("click", () => {
 });
 
 
-/* ==========================================
+/* =========================================
    REINICIAR VIDEO
-========================================== */
+========================================= */
 
 restartBtn.addEventListener("click", () => {
 
@@ -613,9 +773,9 @@ restartBtn.addEventListener("click", () => {
 });
 
 
-/* ==========================================
+/* =========================================
    PROGRESO DEL VIDEO
-========================================== */
+========================================= */
 
 video.addEventListener("timeupdate", () => {
 
@@ -650,21 +810,20 @@ function formatoTiempo(segundos) {
 
     const minutos = Math.floor(segundos / 60);
 
-    const segundosRestantes =
-        Math.floor(segundos % 60);
+    const resto = Math.floor(segundos % 60);
 
     return (
         String(minutos).padStart(2, "0") +
         ":" +
-        String(segundosRestantes).padStart(2, "0")
+        String(resto).padStart(2, "0")
     );
 
 }
 
 
-/* ==========================================
+/* =========================================
    MOVIMIENTO CON MOUSE Y TÁCTIL
-========================================== */
+========================================= */
 
 renderer.domElement.addEventListener(
     "pointerdown",
@@ -691,15 +850,11 @@ renderer.domElement.addEventListener(
 
         if (!isDragging || gyroEnabled) return;
 
-        const movementX =
-            event.clientX - pointerX;
+        const dx = event.clientX - pointerX;
+        const dy = event.clientY - pointerY;
 
-        const movementY =
-            event.clientY - pointerY;
-
-        lon -= movementX * 0.15;
-
-        lat += movementY * 0.15;
+        lon -= dx * 0.15;
+        lat += dy * 0.15;
 
         lat = Math.max(
             -85,
@@ -716,21 +871,26 @@ renderer.domElement.addEventListener(
 renderer.domElement.addEventListener(
     "pointerup",
     () => {
+
         isDragging = false;
+
     }
 );
+
 
 renderer.domElement.addEventListener(
     "pointercancel",
     () => {
+
         isDragging = false;
+
     }
 );
 
 
-/* ==========================================
+/* =========================================
    GIROSCOPIO
-========================================== */
+========================================= */
 
 function actualizarGiroscopio(event) {
 
@@ -768,14 +928,11 @@ function actualizarGiroscopio(event) {
 
     quaternion.multiply(correction);
 
-    const screenCorrection =
-        new THREE.Quaternion();
+    const screenCorrection = new THREE.Quaternion();
 
     screenCorrection.setFromAxisAngle(
         new THREE.Vector3(0, 0, 1),
-        -THREE.MathUtils.degToRad(
-            orientationScreen
-        )
+        -THREE.MathUtils.degToRad(orientationScreen)
     );
 
     quaternion.multiply(screenCorrection);
@@ -804,10 +961,10 @@ async function activarGiroscopio() {
             "function"
         ) {
 
-            const permission =
+            const permiso =
                 await DeviceOrientationEvent.requestPermission();
 
-            if (permission !== "granted") {
+            if (permiso !== "granted") {
 
                 mostrarMensaje(
                     "Permiso del giroscopio denegado."
@@ -868,9 +1025,9 @@ document.getElementById("gyroBtn")
     .addEventListener("click", activarGiroscopio);
 
 
-/* ==========================================
+/* =========================================
    ORIENTACIÓN DE PANTALLA
-========================================== */
+========================================= */
 
 function actualizarOrientacionPantalla() {
 
@@ -889,15 +1046,13 @@ window.addEventListener(
 actualizarOrientacionPantalla();
 
 
-/* ==========================================
+/* =========================================
    MODO VR MANUAL
-========================================== */
+========================================= */
 
 function activarVR() {
 
     vrMode = true;
-
-    document.body.classList.add("vr");
 
     document.getElementById("vrBtn")
         .style.display = "none";
@@ -920,8 +1075,6 @@ function desactivarVR() {
 
     vrMode = false;
 
-    document.body.classList.remove("vr");
-
     document.getElementById("vrBtn")
         .style.display = "inline-block";
 
@@ -942,14 +1095,13 @@ function desactivarVR() {
 document.getElementById("vrBtn")
     .addEventListener("click", activarVR);
 
-
 document.getElementById("exitVR")
     .addEventListener("click", desactivarVR);
 
 
-/* ==========================================
+/* =========================================
    PANTALLA COMPLETA
-========================================== */
+========================================= */
 
 document.getElementById("fullscreenBtn")
     .addEventListener("click", async () => {
@@ -991,29 +1143,34 @@ document.addEventListener(
 );
 
 
-/* ==========================================
-   CONFIGURAR CÁMARAS VR
-========================================== */
+/* =========================================
+   PREPARAR CÁMARAS ESTEREOSCÓPICAS
+========================================= */
 
 function prepararCamarasVR() {
 
-    cameraLeft.copy(camera);
-    cameraRight.copy(camera);
+    const anchoOjo = window.innerWidth / 2;
 
-    cameraLeft.aspect = 1;
-    cameraRight.aspect = 1;
+    const alto = window.innerHeight;
 
-    cameraLeft.position.set(
-        -eyeSeparation,
-        0,
-        0
-    );
+    cameraLeft.fov = 90;
+    cameraRight.fov = 90;
 
-    cameraRight.position.set(
+    cameraLeft.aspect = anchoOjo / alto;
+    cameraRight.aspect = anchoOjo / alto;
+
+    cameraLeft.position.copy(camera.position);
+
+    cameraRight.position.copy(camera.position);
+
+    const desplazamiento = new THREE.Vector3(
         eyeSeparation,
         0,
         0
-    );
+    ).applyQuaternion(camera.quaternion);
+
+    cameraLeft.position.sub(desplazamiento);
+    cameraRight.position.add(desplazamiento);
 
     cameraLeft.quaternion.copy(camera.quaternion);
     cameraRight.quaternion.copy(camera.quaternion);
@@ -1024,9 +1181,9 @@ function prepararCamarasVR() {
 }
 
 
-/* ==========================================
+/* =========================================
    RENDERIZADO
-========================================== */
+========================================= */
 
 function animate() {
 
@@ -1053,6 +1210,7 @@ function animate() {
         renderer.setScissorTest(true);
 
         // OJO IZQUIERDO
+
         renderer.setViewport(
             0,
             0,
@@ -1073,6 +1231,7 @@ function animate() {
         );
 
         // OJO DERECHO
+
         renderer.setViewport(
             width,
             0,
@@ -1113,9 +1272,9 @@ function animate() {
 }
 
 
-/* ==========================================
+/* =========================================
    REDIMENSIONAR
-========================================== */
+========================================= */
 
 window.addEventListener("resize", () => {
 
@@ -1132,9 +1291,9 @@ window.addEventListener("resize", () => {
 });
 
 
-/* ==========================================
+/* =========================================
    INICIAR
-========================================== */
+========================================= */
 
 animate();
 
