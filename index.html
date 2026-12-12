@@ -11,16 +11,25 @@
     box-sizing: border-box;
 }
 
-body {
+html, body {
     margin: 0;
+    width: 100%;
+    height: 100%;
     overflow: hidden;
     background: #000;
     color: white;
     font-family: Arial, sans-serif;
 }
 
+body {
+    position: fixed;
+    inset: 0;
+}
+
 canvas {
     display: block;
+    width: 100%;
+    height: 100%;
     touch-action: none;
 }
 
@@ -82,7 +91,7 @@ input[type="file"] {
 
 #message {
     position: absolute;
-    z-index: 5;
+    z-index: 15;
     bottom: 80px;
     left: 50%;
     transform: translateX(-50%);
@@ -98,7 +107,34 @@ input[type="file"] {
     display: none;
 }
 
+/* MODO VR */
+body.vr-mode #controls {
+    display: none;
+}
+
+body.vr-mode #message {
+    display: none;
+}
+
+body.vr-mode #videoControls {
+    width: 45%;
+    bottom: 8px;
+    padding: 5px;
+    gap: 4px;
+    font-size: 10px;
+}
+
+body.vr-mode #videoControls button {
+    padding: 6px;
+    font-size: 10px;
+}
+
+body.vr-mode #time {
+    font-size: 9px;
+}
+
 @media(max-width:600px) {
+
     #controls {
         top: 8px;
         left: 8px;
@@ -115,13 +151,13 @@ input[type="file"] {
         bottom: 10px;
         width: 96%;
     }
+
 }
 </style>
 </head>
 
 <body>
 
-<!-- CONTROLES -->
 <div id="controls">
 
     <label class="file-label" for="imageInput">
@@ -148,13 +184,8 @@ input[type="file"] {
         Pantalla completa
     </button>
 
-    <button id="exitVR">
-        Salir VR
-    </button>
-
 </div>
 
-<!-- CONTROLES DEL VIDEO -->
 <div id="videoControls">
 
     <button id="playBtn">▶</button>
@@ -186,7 +217,6 @@ input[type="file"] {
     style="display:none"
 ></video>
 
-<!-- THREE.JS -->
 <script type="importmap">
 {
     "imports": {
@@ -198,6 +228,7 @@ input[type="file"] {
 <script type="module">
 
 import * as THREE from "three";
+
 
 /* =========================================
    ESCENA
@@ -232,6 +263,10 @@ renderer.setSize(
 
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
+renderer.setClearColor(0x000000, 1);
+
+renderer.autoClear = true;
+
 document.body.appendChild(renderer.domElement);
 
 
@@ -252,6 +287,10 @@ const progress = document.getElementById("progress");
 const timeDisplay = document.getElementById("time");
 
 const message = document.getElementById("message");
+
+const gyroBtn = document.getElementById("gyroBtn");
+
+const vrBtn = document.getElementById("vrBtn");
 
 
 /* =========================================
@@ -295,6 +334,7 @@ const cameraRight = new THREE.PerspectiveCamera(
     90, 1, 0.1, 1500
 );
 
+// Separación entre los ojos
 const eyeSeparation = 0.032;
 
 
@@ -302,16 +342,22 @@ const eyeSeparation = 0.032;
    GEOMETRÍA SEMIESFÉRICA
 ========================================= */
 
-// Superficie frontal de 180 grados horizontales
-// y 90 grados verticales hacia arriba.
+// 180 grados horizontales.
+// 90 grados verticales.
+// Ahora la superficie queda CENTRADA
+// respecto al horizonte.
+//
+// Antes comenzaba desde la parte superior,
+// lo que provocaba que el contenido apareciera
+// desplazado hacia arriba.
 
 const geometry = new THREE.SphereGeometry(
     500,
+    120,
     100,
-    80,
     -Math.PI / 2,
     Math.PI,
-    0,
+    Math.PI / 4,
     Math.PI / 2
 );
 
@@ -320,8 +366,9 @@ const geometry = new THREE.SphereGeometry(
    AJUSTE DE PROPORCIONES
 ========================================= */
 
-// El espacio UV de esta geometría tiene proporción 2:1.
-// El video 16:9 se adapta completamente dentro de ese espacio.
+// Conserva la proporción original del video.
+// Superficie angular: 180° x 90° = 2:1.
+// No recorta los videos 16:9.
 
 function calcularAjuste(ancho, alto) {
 
@@ -346,6 +393,7 @@ function calcularAjuste(ancho, alto) {
         escalaX,
         escalaY
     );
+
 }
 
 
@@ -396,8 +444,6 @@ function crearMaterial(texture, ancho, alto) {
             void main() {
 
                 vec2 uv = (vUv - 0.5) / ajuste + 0.5;
-
-                // Franjas negras para no recortar el video.
 
                 if (
                     uv.x < 0.0 ||
@@ -456,7 +502,9 @@ function crearPanorama(texture, ancho, alto) {
     lon = 0;
     lat = 0;
 
-    camera.quaternion.identity();
+    if (!gyroEnabled) {
+        camera.rotation.set(0, 0, 0);
+    }
 
     mostrarMensaje(
         "Contenido cargado conservando sus proporciones."
@@ -986,8 +1034,7 @@ async function activarGiroscopio() {
                 true
             );
 
-            document.getElementById("gyroBtn")
-                .textContent = "Desactivar giroscopio";
+            gyroBtn.textContent = "Desactivar giroscopio";
 
             mostrarMensaje(
                 "Giroscopio activado."
@@ -1001,8 +1048,7 @@ async function activarGiroscopio() {
                 true
             );
 
-            document.getElementById("gyroBtn")
-                .textContent = "Activar giroscopio";
+            gyroBtn.textContent = "Activar giroscopio";
 
             camera.quaternion.identity();
 
@@ -1021,8 +1067,10 @@ async function activarGiroscopio() {
 }
 
 
-document.getElementById("gyroBtn")
-    .addEventListener("click", activarGiroscopio);
+gyroBtn.addEventListener(
+    "click",
+    activarGiroscopio
+);
 
 
 /* =========================================
@@ -1054,18 +1102,30 @@ function activarVR() {
 
     vrMode = true;
 
-    document.getElementById("vrBtn")
-        .style.display = "none";
+    document.body.classList.add("vr-mode");
 
-    document.getElementById("exitVR")
-        .style.display = "inline-block";
+    vrBtn.style.display = "none";
 
     camera.fov = 90;
 
+    camera.aspect = window.innerWidth / window.innerHeight;
+
     camera.updateProjectionMatrix();
 
+    // Centrar la vista al entrar en VR
+    lon = 0;
+    lat = 0;
+
+    if (!gyroEnabled) {
+
+        camera.rotation.order = "YXZ";
+
+        camera.rotation.set(0, 0, 0);
+
+    }
+
     mostrarMensaje(
-        "Modo VR activado. Coloca el celular en tu visor."
+        "Modo VR activado."
     );
 
 }
@@ -1075,15 +1135,21 @@ function desactivarVR() {
 
     vrMode = false;
 
-    document.getElementById("vrBtn")
-        .style.display = "inline-block";
+    document.body.classList.remove("vr-mode");
 
-    document.getElementById("exitVR")
-        .style.display = "none";
+    vrBtn.style.display = "inline-block";
 
     camera.fov = 75;
 
+    camera.aspect = window.innerWidth / window.innerHeight;
+
     camera.updateProjectionMatrix();
+
+    if (!gyroEnabled) {
+
+        camera.rotation.set(0, 0, 0);
+
+    }
 
     mostrarMensaje(
         "Modo normal activado."
@@ -1092,11 +1158,10 @@ function desactivarVR() {
 }
 
 
-document.getElementById("vrBtn")
-    .addEventListener("click", activarVR);
-
-document.getElementById("exitVR")
-    .addEventListener("click", desactivarVR);
+vrBtn.addEventListener(
+    "click",
+    activarVR
+);
 
 
 /* =========================================
@@ -1144,7 +1209,7 @@ document.addEventListener(
 
 
 /* =========================================
-   PREPARAR CÁMARAS ESTEREOSCÓPICAS
+   CÁMARAS ESTEREOSCÓPICAS
 ========================================= */
 
 function prepararCamarasVR() {
@@ -1153,11 +1218,14 @@ function prepararCamarasVR() {
 
     const alto = window.innerHeight;
 
+    // Aspecto real de cada mitad del teléfono
+    const aspectoOjo = anchoOjo / alto;
+
     cameraLeft.fov = 90;
     cameraRight.fov = 90;
 
-    cameraLeft.aspect = anchoOjo / alto;
-    cameraRight.aspect = anchoOjo / alto;
+    cameraLeft.aspect = aspectoOjo;
+    cameraRight.aspect = aspectoOjo;
 
     cameraLeft.position.copy(camera.position);
 
@@ -1170,12 +1238,15 @@ function prepararCamarasVR() {
     ).applyQuaternion(camera.quaternion);
 
     cameraLeft.position.sub(desplazamiento);
+
     cameraRight.position.add(desplazamiento);
 
     cameraLeft.quaternion.copy(camera.quaternion);
+
     cameraRight.quaternion.copy(camera.quaternion);
 
     cameraLeft.updateProjectionMatrix();
+
     cameraRight.updateProjectionMatrix();
 
 }
@@ -1189,6 +1260,7 @@ function animate() {
 
     requestAnimationFrame(animate);
 
+    // Orientación manual
     if (!gyroEnabled) {
 
         camera.rotation.order = "YXZ";
@@ -1205,24 +1277,25 @@ function animate() {
 
         const width = window.innerWidth / 2;
 
+        const height = window.innerHeight;
+
         prepararCamarasVR();
 
         renderer.setScissorTest(true);
 
         // OJO IZQUIERDO
-
         renderer.setViewport(
             0,
             0,
             width,
-            window.innerHeight
+            height
         );
 
         renderer.setScissor(
             0,
             0,
             width,
-            window.innerHeight
+            height
         );
 
         renderer.render(
@@ -1231,19 +1304,18 @@ function animate() {
         );
 
         // OJO DERECHO
-
         renderer.setViewport(
             width,
             0,
             width,
-            window.innerHeight
+            height
         );
 
         renderer.setScissor(
             width,
             0,
             width,
-            window.innerHeight
+            height
         );
 
         renderer.render(
@@ -1276,24 +1348,42 @@ function animate() {
    REDIMENSIONAR
 ========================================= */
 
-window.addEventListener("resize", () => {
+function actualizarTamano() {
 
-    camera.aspect =
-        window.innerWidth / window.innerHeight;
+    const width = window.innerWidth;
+
+    const height = window.innerHeight;
+
+    renderer.setSize(width, height);
+
+    camera.aspect = width / height;
 
     camera.updateProjectionMatrix();
 
-    renderer.setSize(
-        window.innerWidth,
-        window.innerHeight
-    );
+    prepararCamarasVR();
 
-});
+}
+
+window.addEventListener(
+    "resize",
+    actualizarTamano
+);
+
+window.addEventListener(
+    "orientationchange",
+    () => {
+
+        setTimeout(actualizarTamano, 200);
+
+    }
+);
 
 
 /* =========================================
    INICIAR
 ========================================= */
+
+actualizarTamano();
 
 animate();
 
