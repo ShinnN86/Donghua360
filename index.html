@@ -103,11 +103,6 @@ input[type="file"] {
     pointer-events: none;
 }
 
-#exitVR {
-    display: none;
-}
-
-/* MODO VR */
 body.vr-mode #controls {
     display: none;
 }
@@ -121,7 +116,6 @@ body.vr-mode #videoControls {
     bottom: 8px;
     padding: 5px;
     gap: 4px;
-    font-size: 10px;
 }
 
 body.vr-mode #videoControls button {
@@ -151,12 +145,13 @@ body.vr-mode #time {
         bottom: 10px;
         width: 96%;
     }
-
 }
 </style>
 </head>
 
 <body>
+
+<!-- CONTROLES GENERALES -->
 
 <div id="controls">
 
@@ -186,6 +181,9 @@ body.vr-mode #time {
 
 </div>
 
+
+<!-- CONTROLES DEL VIDEO -->
+
 <div id="videoControls">
 
     <button id="playBtn">▶</button>
@@ -204,9 +202,13 @@ body.vr-mode #time {
 
 </div>
 
+
 <div id="message">
     Carga una imagen o un video para comenzar.
 </div>
+
+
+<!-- VIDEO -->
 
 <video
     id="video360"
@@ -217,6 +219,9 @@ body.vr-mode #time {
     style="display:none"
 ></video>
 
+
+<!-- THREE.JS -->
+
 <script type="importmap">
 {
     "imports": {
@@ -224,6 +229,7 @@ body.vr-mode #time {
     }
 }
 </script>
+
 
 <script type="module">
 
@@ -265,8 +271,6 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 renderer.setClearColor(0x000000, 1);
 
-renderer.autoClear = true;
-
 document.body.appendChild(renderer.domElement);
 
 
@@ -289,7 +293,6 @@ const timeDisplay = document.getElementById("time");
 const message = document.getElementById("message");
 
 const gyroBtn = document.getElementById("gyroBtn");
-
 const vrBtn = document.getElementById("vrBtn");
 
 
@@ -343,13 +346,13 @@ const eyeSeparation = 0.032;
 ========================================= */
 
 // 180 grados horizontales.
-// 90 grados verticales.
-// Ahora la superficie queda CENTRADA
-// respecto al horizonte.
+// 120 grados verticales.
 //
-// Antes comenzaba desde la parte superior,
-// lo que provocaba que el contenido apareciera
-// desplazado hacia arriba.
+// 60 grados hacia arriba.
+// 60 grados hacia abajo.
+//
+// La geometría queda centrada respecto
+// al horizonte para mejorar la visualización VR.
 
 const geometry = new THREE.SphereGeometry(
     500,
@@ -357,18 +360,14 @@ const geometry = new THREE.SphereGeometry(
     100,
     -Math.PI / 2,
     Math.PI,
-    Math.PI / 4,
-    Math.PI / 2
+    Math.PI / 6,
+    Math.PI * 2 / 3
 );
 
 
 /* =========================================
    AJUSTE DE PROPORCIONES
 ========================================= */
-
-// Conserva la proporción original del video.
-// Superficie angular: 180° x 90° = 2:1.
-// No recorta los videos 16:9.
 
 function calcularAjuste(ancho, alto) {
 
@@ -1112,7 +1111,6 @@ function activarVR() {
 
     camera.updateProjectionMatrix();
 
-    // Centrar la vista al entrar en VR
     lon = 0;
     lat = 0;
 
@@ -1218,7 +1216,6 @@ function prepararCamarasVR() {
 
     const alto = window.innerHeight;
 
-    // Aspecto real de cada mitad del teléfono
     const aspectoOjo = anchoOjo / alto;
 
     cameraLeft.fov = 90;
@@ -1228,7 +1225,6 @@ function prepararCamarasVR() {
     cameraRight.aspect = aspectoOjo;
 
     cameraLeft.position.copy(camera.position);
-
     cameraRight.position.copy(camera.position);
 
     const desplazamiento = new THREE.Vector3(
@@ -1242,11 +1238,9 @@ function prepararCamarasVR() {
     cameraRight.position.add(desplazamiento);
 
     cameraLeft.quaternion.copy(camera.quaternion);
-
     cameraRight.quaternion.copy(camera.quaternion);
 
     cameraLeft.updateProjectionMatrix();
-
     cameraRight.updateProjectionMatrix();
 
 }
@@ -1260,7 +1254,6 @@ function animate() {
 
     requestAnimationFrame(animate);
 
-    // Orientación manual
     if (!gyroEnabled) {
 
         camera.rotation.order = "YXZ";
@@ -1284,6 +1277,7 @@ function animate() {
         renderer.setScissorTest(true);
 
         // OJO IZQUIERDO
+
         renderer.setViewport(
             0,
             0,
@@ -1304,6 +1298,7 @@ function animate() {
         );
 
         // OJO DERECHO
+
         renderer.setViewport(
             width,
             0,
@@ -1363,6 +1358,7 @@ function actualizarTamano() {
     prepararCamarasVR();
 
 }
+
 
 window.addEventListener(
     "resize",
